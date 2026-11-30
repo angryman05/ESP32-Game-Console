@@ -1,5 +1,5 @@
 // =====================================================================
-//  AngryStation v0.1 – Pong
+//  AngryStation – test Pong (v0.2: serviciu cu X / A)
 //  ESP32 (NodeMCU-32S) + ST7735 128x160 + PS5 DualSense (Bluepad32)
 //  Control: DualSense SAU joystick + butoane fizice (fallback)
 // =====================================================================
@@ -149,7 +149,7 @@ void rumble(int ms, uint8_t weak, uint8_t strong) {
 }
 
 // ------------------------------- PONG ---------------------------------
-enum GameState { TITLE, PLAYING, PAUSED, GAME_OVER };
+enum GameState { TITLE, SERVE, PLAYING, PAUSED, GAME_OVER };   // SERVE = mingea asteapta la mijloc
 GameState gs = TITLE;
 
 const int   PW = 3, PH = 24;          // paleta
@@ -164,20 +164,29 @@ const float BALL_MAX = 4.5f;
 float p1y, p2y, bx, by, vx, vy;
 int s1, s2;
 bool playerWon;
+int serveDir = 1;                     // in ce directie pleaca mingea la serviciu
 
+// pune mingea la mijloc, oprita, si asteapta X / A
 void resetBall(int dir) {
   bx = W / 2 - BALL / 2;
   by = H / 2 - BALL / 2;
+  vx = vy = 0;
+  serveDir = dir;
+  gs = SERVE;
+}
+
+// lanseaza mingea (apelat la apasarea X / A)
+void launchBall() {
   float ang = random(-35, 36) * DEG_TO_RAD;
-  vx = dir * BALL_START * cos(ang);
+  vx = serveDir * BALL_START * cos(ang);
   vy = BALL_START * sin(ang);
+  gs = PLAYING;
 }
 
 void newGame() {
   s1 = s2 = 0;
   p1y = p2y = (H - PH) / 2.0f;
   resetBall(random(2) ? 1 : -1);
-  gs = PLAYING;
 }
 
 void hitPaddle(float py, int dir) {
@@ -202,7 +211,7 @@ void scored(bool player) {
   }
 }
 
-void updateGame() {
+void updatePaddles() {
   // jucator (stanga)
   p1y = constrain(p1y + in.moveY * PLAYER_SPEED, 0.0f, (float)(H - PH));
 
@@ -210,6 +219,10 @@ void updateGame() {
   if (vx > 0) p2y += constrain(by - PH / 2.0f - p2y, -AI_SPEED, AI_SPEED);
   else        p2y += constrain((H - PH) / 2.0f - p2y, -0.6f, 0.6f);
   p2y = constrain(p2y, 0.0f, (float)(H - PH));
+}
+
+void updateGame() {
+  updatePaddles();
 
   // minge
   bx += vx;
@@ -265,6 +278,11 @@ void drawTitle() {
   if (padOk())                     centerText("DualSense conectat", 110, 1, CYAN);
   else if (syncState == SYNC_MODE) centerText("SYNC: CREATE + PS", 110, 1, GREY);
   else                             centerText("Joystick fizic / SYNC", 110, 1, GREY);
+}
+
+void drawServe() {
+  drawField();
+  if ((millis() / 500) % 2) centerText("X / A = start", H - 16, 1, YELLOW);
 }
 
 void drawPause() {
@@ -328,6 +346,7 @@ void loop() {
   // logica
   switch (gs) {
     case TITLE:     if (conf) newGame(); break;
+    case SERVE:     updatePaddles(); if (conf) launchBall(); break;
     case PLAYING:   if (pau) gs = PAUSED; else updateGame(); break;
     case PAUSED:    if (pau || conf) gs = PLAYING; break;
     case GAME_OVER: if (conf) newGame(); break;
@@ -336,6 +355,7 @@ void loop() {
   // desen in framebuffer, apoi un singur transfer spre ecran
   switch (gs) {
     case TITLE:     drawTitle();    break;
+    case SERVE:     drawServe();    break;
     case PLAYING:   drawField();    break;
     case PAUSED:    drawPause();    break;
     case GAME_OVER: drawGameOver(); break;
